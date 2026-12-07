@@ -502,6 +502,20 @@ body.locked #lock{touch-action:none}
 .curtain-strands .cw{stroke:#5a3f2c;stroke-width:.9;fill:none;opacity:.4}
 .curtain-strands .core{fill:#FFF8E2;animation:cbTwinkle 3.2s ease-in-out infinite}
 @keyframes cbTwinkle{0%,100%{opacity:.6}50%{opacity:1}}
+
+/* ===== نص التلميح + إخفاء رسالة الفتح ===== */
+#giftBox.open ~ #giftHint, #giftBox.open ~ .hint{display:none!important}
+
+/* ===== فروع نور في جاليري الشهور ===== */
+.month{position:relative}
+.month > *:not(.gal-vines){position:relative;z-index:1}
+.month > .gal-vines{position:absolute;inset:0;z-index:0;pointer-events:none;overflow:hidden}
+.gal-vines .gv{position:absolute;top:0;transform-origin:50% 0;animation:gvSway 9s ease-in-out infinite alternate}
+@keyframes gvSway{from{transform:rotate(-.8deg)}to{transform:rotate(.8deg)}}
+.gal-vines svg{display:block;overflow:visible}
+.gal-vines .wire{stroke:#7d5a2b;stroke-width:.9;fill:none;opacity:.5}
+.gal-vines .core{fill:#FFF8E2;animation:gvTwinkle 3.2s ease-in-out infinite}
+@keyframes gvTwinkle{0%,100%{opacity:.6}50%{opacity:1}}
 </style>
 </head>
 <body class="locked">
@@ -560,7 +574,7 @@ body.locked #lock{touch-action:none}
     <span class="spark" style="--dx:-110px;--dy:-50px"></span>
     <span class="spark" style="--dx:15px;--dy:-195px"></span>
   </div>
-  <p class="hint" id="giftHint">دوس على الهدية</p>
+  <p class="hint" id="giftHint">افتح الهدية</p>
 </section>
 
 <!-- ================= 3. شجرة الذكريات ================= -->
@@ -1080,10 +1094,122 @@ const CONFIG = {
 
   function boot() { draw(true); }
   if (document.readyState === "complete") boot(); else window.addEventListener("load", boot);
-  var tries = 0;
-  var iv = setInterval(function () { draw(false); if (++tries > 40) clearInterval(iv); }, 400);
   window.addEventListener("load", function () { draw(true); });
   document.addEventListener("visibilitychange", function () { draw(true); });
+  // redraw whenever the gift screen gains a size (unlock, rotate, resize)
+  try {
+    if (window.ResizeObserver) {
+      new ResizeObserver(function () { draw(true); }).observe(sec);
+    }
+  } catch (e) {}
+  // redraw whenever the page changes state (unlock / open the gift)
+  try {
+    var mo = new MutationObserver(function () { draw(false); });
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
+    if (document.body) mo.observe(document.body, { attributes: true, attributeFilter: ["class", "style"] });
+    mo.observe(sec, { attributes: true, attributeFilter: ["class", "style"] });
+  } catch (e) {}
+  // any interaction is a chance to (re)draw; cheap no-op once drawn
+  ["click", "touchstart", "touchend", "keydown", "focusin"].forEach(function (ev) {
+    document.addEventListener(ev, function () { draw(false); }, true);
+  });
+  setInterval(function () { draw(false); }, 700);
+})();
+</script>
+
+
+<script>
+/* فروع نور ماشية مع جاليري الشهور من أوله لآخره */
+(function () {
+  var NS = "http://www.w3.org/2000/svg", uid = 0;
+  function rnd(seed) { var s = seed; return function () { s = (s * 9301 + 49297) % 233280; return s / 233280; }; }
+  var months = Array.prototype.slice.call(document.querySelectorAll(".month"));
+  if (!months.length) return;
+  var STRANDS = [[7, 0], [26, 1], [74, 2], [93, 3]];
+
+  function docTop(el) { var y = 0; while (el) { y += el.offsetTop; el = el.offsetParent; } return y; }
+
+  function drawSection(sec, i, originTop) {
+    var H = sec.offsetHeight, W = document.documentElement.clientWidth;
+    if (H < 40) return false;
+    var layer = sec.querySelector(":scope > .gal-vines");
+    if (!layer) {
+      layer = document.createElement("div");
+      layer.className = "gal-vines";
+      layer.setAttribute("aria-hidden", "true");
+      sec.insertBefore(layer, sec.firstChild);
+    }
+    var baseY = docTop(sec) - originTop;   // keeps the wave continuous across sections
+    if (layer.getAttribute("data-key") === H + "x" + W + "x" + baseY) return true;
+    layer.setAttribute("data-key", H + "x" + W + "x" + baseY);
+    layer.innerHTML = "";
+
+    STRANDS.forEach(function (c) {
+      var xPct = c[0], seed = 17 + c[1] * 31, r = rnd(seed + i * 7), SW = 54;
+      var svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("width", SW); svg.setAttribute("height", H);
+      svg.setAttribute("viewBox", "0 0 " + SW + " " + H);
+
+      var gid = "gvb" + (++uid), defs = document.createElementNS(NS, "defs");
+      var g = document.createElementNS(NS, "radialGradient"); g.setAttribute("id", gid);
+      [[0, "rgba(255,238,196,1)"], [16, "rgba(255,206,124,.78)"], [40, "rgba(255,178,88,.38)"],
+       [68, "rgba(255,158,66,.13)"], [100, "rgba(255,150,60,0)"]].forEach(function (s) {
+        var st = document.createElementNS(NS, "stop");
+        st.setAttribute("offset", s[0] + "%"); st.setAttribute("stop-color", s[1]); g.appendChild(st);
+      });
+      defs.appendChild(g); svg.appendChild(defs);
+
+      var pts = [], y = -4;
+      while (y < H + 4) {
+        var gy = y + baseY;
+        pts.push([SW / 2 + Math.sin(gy / 44 + seed) * 5.5, y]);
+        y += 12;
+      }
+      var wire = document.createElementNS(NS, "path");
+      wire.setAttribute("d", "M" + pts.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" L "));
+      wire.setAttribute("class", "wire"); svg.appendChild(wire);
+
+      for (var k = 2; k < pts.length; k += 3) {
+        var p = pts[k], side = (k % 8 === 0 ? 1 : -1), bx = p[0] + side * 4.6, by = p[1] + 3;
+        var stem = document.createElementNS(NS, "path");
+        stem.setAttribute("d", "M" + p[0].toFixed(1) + " " + p[1].toFixed(1) + " L" + bx.toFixed(1) + " " + by.toFixed(1));
+        stem.setAttribute("class", "wire"); svg.appendChild(stem);
+        var halo = document.createElementNS(NS, "circle");
+        halo.setAttribute("cx", bx.toFixed(1)); halo.setAttribute("cy", by.toFixed(1));
+        halo.setAttribute("r", (5.2 + r() * 3.2).toFixed(1)); halo.setAttribute("fill", "url(#" + gid + ")");
+        svg.appendChild(halo);
+        var core = document.createElementNS(NS, "circle");
+        core.setAttribute("cx", bx.toFixed(1)); core.setAttribute("cy", by.toFixed(1));
+        core.setAttribute("r", (1.1 + r() * .35).toFixed(2)); core.setAttribute("class", "core");
+        core.style.animationDelay = (r() * 3.2).toFixed(2) + "s";
+        core.style.animationDuration = (2.6 + r() * 1.8).toFixed(2) + "s";
+        svg.appendChild(core);
+      }
+      var d = document.createElement("div");
+      d.className = "gv"; d.style.left = xPct + "%"; d.style.marginLeft = (-SW / 2) + "px";
+      d.style.animationDelay = (c[1] * 2.4).toFixed(1) + "s";
+      d.appendChild(svg); layer.appendChild(d);
+    });
+    return true;
+  }
+
+  function drawAll() {
+    var originTop = docTop(months[0]);
+    months.forEach(function (sec, i) { drawSection(sec, i, originTop); });
+  }
+
+  drawAll();
+  window.addEventListener("load", drawAll);
+  var t;
+  window.addEventListener("resize", function () { clearTimeout(t); t = setTimeout(drawAll, 200); });
+  setTimeout(drawAll, 500); setTimeout(drawAll, 1500); setTimeout(drawAll, 4000);
+  setInterval(drawAll, 1200);
+  try {
+    if (window.ResizeObserver) {
+      var ro = new ResizeObserver(function () { drawAll(); });
+      months.forEach(function (m) { ro.observe(m); });
+    }
+  } catch (e) {}
 })();
 </script>
 
