@@ -940,180 +940,101 @@ const CONFIG = {
 
 
 <script>
-/* ستارة فروع نور على عرض الصفحة + قلب نور (شاشة الهدية بس) */
+/* فروع نور على شاشة الهدية: خيوط قليلة طويلة، نفس ستايل جاليري الشهور */
 (function () {
-  var NS = "http://www.w3.org/2000/svg";
+  var NS = "http://www.w3.org/2000/svg", uid = 0;
   var sec = document.getElementById("gift");
   if (!sec) return;
-  var back = document.createElement("div");
-  back.className = "curtain-strands"; back.setAttribute("aria-hidden", "true");
-  sec.insertBefore(back, sec.firstChild);
-
   function rnd(seed) { var s = seed; return function () { s = (s * 9301 + 49297) % 233280; return s / 233280; }; }
+  function docTop(el) { var y = 0; while (el) { y += el.offsetTop; el = el.offsetParent; } return y; }
+  var STRANDS = [[7, 0], [26, 1], [74, 2], [93, 3]];
+  var layer = null, lastKey = "";
 
-  var lastKey = "";
   function draw(force) {
-    var W = sec.clientWidth, H = sec.clientHeight;
-    if (!W || !H) return;
-    var key = W + "x" + H;
-    if (!force && key === lastKey && back.firstChild) return;
+    var H = sec.offsetHeight, W = sec.clientWidth;
+    if (!H || !W || H < 80) return;
+    if (!layer || !layer.parentNode) {
+      layer = sec.querySelector(":scope > .gal-vines");
+      if (!layer) {
+        layer = document.createElement("div");
+        layer.className = "gal-vines";
+        layer.setAttribute("aria-hidden", "true");
+        sec.insertBefore(layer, sec.firstChild);
+      }
+    }
+    var key = H + "x" + W;
+    if (!force && key === lastKey && layer.firstChild) return;
     lastKey = key;
+    layer.innerHTML = "";
+    var baseY = docTop(sec);
 
-    var r = rnd(57);
-    var box = document.getElementById("giftBox");
-    var bw = 330, bt = H * 0.26, bb = H * 0.69, bl = W / 2 - 165, br = W / 2 + 165;
-    if (box) {
-      var r0 = box.getBoundingClientRect(), lr = sec.getBoundingClientRect();
-      bw = r0.width; bt = r0.top - lr.top; bb = r0.bottom - lr.top;
-      bl = r0.left - lr.left; br = r0.right - lr.left;
-    }
-    var cx = W / 2, cy = (bt + bb) / 2;
+    STRANDS.forEach(function (c) {
+      var xPct = c[0], seed = 17 + c[1] * 31, r = rnd(seed), SW = 54;
+      var svg = document.createElementNS(NS, "svg");
+      svg.setAttribute("width", SW); svg.setAttribute("height", H);
+      svg.setAttribute("viewBox", "0 0 " + SW + " " + H);
 
-    back.innerHTML = "";
-    var uid = Math.floor(Math.random() * 1e6);
-    var defs = document.createElementNS(NS, "defs");
-    function radial(id, stops) {
-      var g = document.createElementNS(NS, "radialGradient");
-      g.setAttribute("id", id);
-      stops.forEach(function (s) {
+      var gid = "gvb" + (++uid), defs = document.createElementNS(NS, "defs");
+      var g = document.createElementNS(NS, "radialGradient"); g.setAttribute("id", gid);
+      [[0, "rgba(255,238,196,1)"], [16, "rgba(255,206,124,.78)"], [40, "rgba(255,178,88,.38)"],
+       [68, "rgba(255,158,66,.13)"], [100, "rgba(255,150,60,0)"]].forEach(function (s) {
         var st = document.createElementNS(NS, "stop");
-        st.setAttribute("offset", s[0] + "%"); st.setAttribute("stop-color", s[1]);
-        g.appendChild(st);
+        st.setAttribute("offset", s[0] + "%"); st.setAttribute("stop-color", s[1]); g.appendChild(st);
       });
-      defs.appendChild(g);
-    }
-    radial("cb" + uid, [[0, "rgba(255,242,206,1)"], [16, "rgba(255,210,132,.78)"], [40, "rgba(255,182,92,.34)"],
-                        [68, "rgba(255,160,70,.10)"], [100, "rgba(255,150,60,0)"]]);
-    radial("cg" + uid, [[0, "rgba(255,176,96,.13)"], [60, "rgba(255,150,70,.045)"], [100, "rgba(255,140,60,0)"]]);
-    radial("cr" + uid, [[0, "rgba(255,120,110,1)"], [60, "rgba(190,30,45,1)"], [100, "rgba(120,10,25,1)"]]);
+      defs.appendChild(g); svg.appendChild(defs);
 
-    function mk() {
-      var s = document.createElementNS(NS, "svg");
-      s.setAttribute("width", W); s.setAttribute("height", H);
-      s.setAttribute("viewBox", "0 0 " + W + " " + H);
-      s.style.position = "absolute"; s.style.left = "0"; s.style.top = "0";
-      return s;
-    }
-    var svgB = mk();
-    svgB.appendChild(defs);
-    back.appendChild(svgB);
-
-    function bulb(svg, x, y, sc) {
-      var halo = document.createElementNS(NS, "circle");
-      halo.setAttribute("cx", x.toFixed(1)); halo.setAttribute("cy", y.toFixed(1));
-      halo.setAttribute("r", (13 * sc + r() * 7 * sc).toFixed(1));
-      halo.setAttribute("fill", "url(#cb" + uid + ")");
-      svg.appendChild(halo);
-      var core = document.createElementNS(NS, "circle");
-      core.setAttribute("cx", x.toFixed(1)); core.setAttribute("cy", y.toFixed(1));
-      core.setAttribute("r", (1.5 * sc + r() * .5).toFixed(2));
-      core.setAttribute("class", "core");
-      core.style.animationDelay = (r() * 3.2).toFixed(2) + "s";
-      core.style.animationDuration = (2.6 + r() * 1.8).toFixed(2) + "s";
-      svg.appendChild(core);
-    }
-    function wire(svg, pts, cls, close) {
-      var el = document.createElementNS(NS, "path");
-      el.setAttribute("d", "M" + pts.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" L ") + (close ? " Z" : ""));
-      el.setAttribute("class", cls);
-      svg.appendChild(el);
-    }
-    function sprig(svg, x, y, ang, s) {
-      var g = document.createElementNS(NS, "g");
-      g.setAttribute("transform", "translate(" + x.toFixed(1) + "," + y.toFixed(1) + ") rotate(" + (ang * 180 / Math.PI).toFixed(1) + ") scale(" + s + ")");
-      [[-1, .5, .85], [1, .5, .85], [0, .85, 1.1], [-.55, .95, .75], [.55, .95, .75]].forEach(function (lf) {
-        var leaf = document.createElementNS(NS, "path");
-        var dx = lf[0] * 9 * lf[2], dy = -lf[1] * 12;
-        leaf.setAttribute("d", "M0 0 Q " + (dx * .7).toFixed(1) + " " + (dy * .55).toFixed(1) + " " + dx.toFixed(1) + " " + dy.toFixed(1) +
-                           " Q " + (dx * .35).toFixed(1) + " " + (dy * 1.3).toFixed(1) + " 0 0 Z");
-        leaf.setAttribute("fill", "rgba(112,134,86,.5)");
-        leaf.setAttribute("stroke", "rgba(206,222,160,.32)");
-        leaf.setAttribute("stroke-width", ".5");
-        g.appendChild(leaf);
-      });
-      svg.appendChild(g);
-    }
-    function bauble(svg, x, y, rad) {
-      var c = document.createElementNS(NS, "circle");
-      c.setAttribute("cx", x.toFixed(1)); c.setAttribute("cy", y.toFixed(1)); c.setAttribute("r", rad);
-      c.setAttribute("fill", "url(#cr" + uid + ")");
-      c.setAttribute("stroke", "rgba(255,214,150,.55)"); c.setAttribute("stroke-width", ".6");
-      svg.appendChild(c);
-      var cap = document.createElementNS(NS, "rect");
-      cap.setAttribute("x", (x - 1.1).toFixed(1)); cap.setAttribute("y", (y - rad - 1.6).toFixed(1));
-      cap.setAttribute("width", "2.2"); cap.setAttribute("height", "1.8"); cap.setAttribute("rx", ".6");
-      cap.setAttribute("fill", "rgba(226,186,110,.9)");
-      svg.appendChild(cap);
-    }
-    function sparkle(svg, x, y, s) {
-      var p = document.createElementNS(NS, "path");
-      p.setAttribute("d", "M0 " + (-s) + " Q " + (s * .18) + " " + (-s * .18) + " " + s + " 0 Q " + (s * .18) + " " + (s * .18) + " 0 " + s +
-                        " Q " + (-s * .18) + " " + (s * .18) + " " + (-s) + " 0 Q " + (-s * .18) + " " + (-s * .18) + " 0 " + (-s) + " Z");
-      p.setAttribute("transform", "translate(" + x.toFixed(1) + "," + y.toFixed(1) + ")");
-      p.setAttribute("fill", "rgba(255,240,196,.9)");
-      p.style.animation = "cbTwinkle " + (2.4 + r() * 2).toFixed(2) + "s ease-in-out infinite";
-      p.style.animationDelay = (r() * 2).toFixed(2) + "s";
-      svg.appendChild(p);
-    }
-
-    // ---------- curtain: mirrored strands, identical on both sides ----------
-    function renderStrand(pts, seed) {
-      r = rnd(seed);
-      wire(svgB, pts, "cw");
-      var spacing = 25, len = pts[pts.length - 1][1] - pts[0][1];
-      var count = Math.max(3, Math.floor(len / spacing));
-      for (var k = 0; k <= count; k++) {
-        var idx = Math.min(pts.length - 1, Math.round(k * spacing / (len / (pts.length - 1))));
-        var p = pts[idx];
-        var a2 = pts[Math.max(0, idx - 2)], b2 = pts[Math.min(pts.length - 1, idx + 2)];
-        var ang2 = Math.atan2(b2[1] - a2[1], b2[0] - a2[0]);
-        bulb(svgB, p[0], p[1], 0.62);
-        if (k % 3 === 1) sprig(svgB, p[0], p[1], ang2 - Math.PI / 2, 0.75);
+      var pts = [], y = -4;
+      while (y < H + 4) {
+        var gy = y + baseY;
+        pts.push([SW / 2 + Math.sin(gy / 44 + seed) * 5.5, y]);
+        y += 12;
       }
-    }
-    var step = 30;
-    for (var off = 0; off <= W / 2 - 6; off += step) {
-      var rr = rnd(Math.round(off * 7) + 211);
-      var overBox = off < bw * 0.35 + 20;
-      var len = overBox ? Math.max(78, bt - 16 - rr() * (bt * 0.26)) : H * (0.48 + rr() * 0.13);
-      var amp = 4 + rr() * 7, ph = rr() * 6.28, seed = Math.round(off * 7) + 211;
-      var pts = [], steps = Math.max(20, Math.round(len / 8)), j, t;
-      for (j = 0; j <= steps; j++) {
-        t = j / steps;
-        pts.push([cx + off + Math.sin(t * 4.2 + ph) * amp * (0.35 + 0.65 * t), -6 + t * len]);
-      }
-      var lastY = -6 + len;
-      pts = pts.filter(function (p) { return p[1] <= lastY; });
-      renderStrand(pts, seed);
-      if (off > 0) {
-        renderStrand(pts.map(function (p) { return [W - p[0], p[1]]; }), seed);
-      }
-    }
+      var wire = document.createElementNS(NS, "path");
+      wire.setAttribute("d", "M" + pts.map(function (p) { return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join(" L "));
+      wire.setAttribute("class", "wire"); svg.appendChild(wire);
 
+      for (var k = 2; k < pts.length; k += 3) {
+        var p = pts[k], side = (k % 8 === 0 ? 1 : -1), bx = p[0] + side * 4.6, by = p[1] + 3;
+        var stem = document.createElementNS(NS, "path");
+        stem.setAttribute("d", "M" + p[0].toFixed(1) + " " + p[1].toFixed(1) + " L" + bx.toFixed(1) + " " + by.toFixed(1));
+        stem.setAttribute("class", "wire"); svg.appendChild(stem);
+        var halo = document.createElementNS(NS, "circle");
+        halo.setAttribute("cx", bx.toFixed(1)); halo.setAttribute("cy", by.toFixed(1));
+        halo.setAttribute("r", (5.2 + r() * 3.2).toFixed(1)); halo.setAttribute("fill", "url(#" + gid + ")");
+        svg.appendChild(halo);
+        var core = document.createElementNS(NS, "circle");
+        core.setAttribute("cx", bx.toFixed(1)); core.setAttribute("cy", by.toFixed(1));
+        core.setAttribute("r", (1.1 + r() * .35).toFixed(2)); core.setAttribute("class", "core");
+        core.style.animationDelay = (r() * 3.2).toFixed(2) + "s";
+        core.style.animationDuration = (2.6 + r() * 1.8).toFixed(2) + "s";
+        svg.appendChild(core);
+      }
+
+      var d = document.createElement("div");
+      d.className = "gv"; d.style.left = xPct + "%"; d.style.marginLeft = (-SW / 2) + "px";
+      d.style.animationDelay = (c[1] * 2.4).toFixed(1) + "s";
+      d.appendChild(svg); layer.appendChild(d);
+    });
   }
 
-  function boot() { draw(true); }
-  if (document.readyState === "complete") boot(); else window.addEventListener("load", boot);
+  draw(true);
   window.addEventListener("load", function () { draw(true); });
   document.addEventListener("visibilitychange", function () { draw(true); });
-  // redraw whenever the gift screen gains a size (unlock, rotate, resize)
+  var t;
+  window.addEventListener("resize", function () { clearTimeout(t); t = setTimeout(function () { draw(true); }, 200); });
+  setTimeout(function () { draw(true); }, 500);
+  setTimeout(function () { draw(true); }, 1500);
+  setTimeout(function () { draw(true); }, 4000);
+  setInterval(function () { draw(true); }, 1200);
   try {
-    if (window.ResizeObserver) {
-      new ResizeObserver(function () { draw(true); }).observe(sec);
-    }
+    if (window.ResizeObserver) { new ResizeObserver(function () { draw(true); }).observe(sec); }
   } catch (e) {}
-  // redraw whenever the page changes state (unlock / open the gift)
   try {
     var mo = new MutationObserver(function () { draw(false); });
-    mo.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style"] });
-    if (document.body) mo.observe(document.body, { attributes: true, attributeFilter: ["class", "style"] });
-    mo.observe(sec, { attributes: true, attributeFilter: ["class", "style"] });
+    mo.observe(sec, { attributes: true, subtree: true, attributeFilter: ["class", "style"] });
+    mo.observe(document.body, { attributes: true, attributeFilter: ["class"] });
   } catch (e) {}
-  // any interaction is a chance to (re)draw; cheap no-op once drawn
-  ["click", "touchstart", "touchend", "keydown", "focusin"].forEach(function (ev) {
-    document.addEventListener(ev, function () { draw(false); }, true);
-  });
-  setInterval(function () { draw(false); }, 700);
+  document.addEventListener("click", function () { setTimeout(function () { draw(true); }, 60); }, true);
 })();
 </script>
 
