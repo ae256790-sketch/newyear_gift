@@ -243,7 +243,9 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
     radial-gradient(circle,#120708 40%,#2c1418 100%);
   box-shadow:0 26px 50px rgba(0,0,0,.6), inset 0 0 0 1px rgba(216,179,104,.18);
   display:grid;place-items:center;position:relative;
+  transform-origin:50% 50%;
   animation:spin 8s linear infinite;animation-play-state:paused;
+  will-change:transform;
 }
 .vinyl::after{
   content:"";position:absolute;inset:0;border-radius:50%;
@@ -433,10 +435,12 @@ button{font:inherit;color:inherit;border:0;background:none;cursor:pointer;paddin
 .open-btn.ready{box-shadow:0 12px 26px rgba(0,0,0,.55), 0 0 30px rgba(216,179,104,.45), inset 0 1px 0 rgba(255,255,255,.25)}
 
 /* ================== بوابة القفل: منع السكرول + خانة باسورد أنيقة ================== */
-html.locked,html.locked body{height:100%;max-height:100%;overflow:hidden;overscroll-behavior-y:none}
-body.locked{position:fixed;inset:0;width:100%;overflow:hidden;overscroll-behavior:none;touch-action:none}
-body.locked > section:not(#lock){display:none}
-body.locked #lock{touch-action:none}
+html.locked{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;overscroll-behavior-y:none}
+html.locked,html.locked body{height:100%;max-height:100%;overflow:hidden;overscroll-behavior:none;overscroll-behavior-y:none}
+body.locked{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;overscroll-behavior-y:none;touch-action:none;-webkit-overflow-scrolling:auto}
+/* البوابة: مفيش أي حاجة تحت الصندوق ظاهرة قبل ما يتفتح */
+body.locked > section:not(.gate):not(#lock){display:none}
+body.locked #lock,body.locked #gift{touch-action:none}
 
 .lock .giftimg{width:min(292px,78vw);margin-bottom:0}
 .pw-wrap{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;margin:-124px 0 0}
@@ -743,17 +747,23 @@ const CONFIG = {
   var pwErr = document.getElementById("pwErr");
   var keypad = document.getElementById("keypad");
   var lockSec = document.getElementById("lock");
+  var giftSec = document.getElementById("gift");
   var entry = "";
-  var unlocked = false;
+  var unlocked = false;   /* الباسورد اتكتب صح */
+  var opened = false;     /* صندوق الهدية اتفتح — ده اللي بيفتح الصفحة فعلاً */
 
   /* ---------- السكرول مقفول خالص لحد ما الباسورد يتكتب ---------- */
-  function blockScroll(e) { if (!unlocked) { e.preventDefault(); } }
+  function blockScroll(e) { if (!opened) { e.preventDefault(); } }
   document.addEventListener("touchmove", blockScroll, { passive: false });
   document.addEventListener("wheel", blockScroll, { passive: false });
   document.addEventListener("gesturestart", blockScroll, { passive: false });
+  document.addEventListener("touchstart", function (e) {
+    if (!opened && e.touches && e.touches.length > 1) e.preventDefault();
+  }, { passive: false });
   window.addEventListener("scroll", function () {
-    if (!unlocked && (window.pageYOffset || document.documentElement.scrollTop)) window.scrollTo(0, 0);
+    if (!opened && (window.pageYOffset || document.documentElement.scrollTop)) window.scrollTo(0, 0);
   });
+  window.addEventListener("hashchange", function () { if (!opened) window.scrollTo(0, 0); });
   if ("scrollRestoration" in history) history.scrollRestoration = "manual";
   window.scrollTo(0, 0);
 
@@ -776,9 +786,9 @@ const CONFIG = {
   }
   function succeed() {
     unlocked = true;
-    document.documentElement.classList.remove("locked");
-    document.body.classList.remove("locked");
     window.scrollTo(0, 0);
+    /* الصفحة تفضل مقفولة: الهدية بقت هي البوابة، والصندوق هو اللي بيفتح */
+    if (giftSec) giftSec.classList.add("gate");
     lockSec.style.position = "absolute";
     lockSec.style.top = "0";
     lockSec.style.left = "0";
@@ -808,9 +818,9 @@ const CONFIG = {
   });
   openBtn.addEventListener("click", submit);
   document.addEventListener("keydown", function (e) {
+    if (!opened && (e.key === " " || e.key === "PageDown" || e.key === "PageUp" || e.key === "ArrowDown" ||
+        e.key === "ArrowUp" || e.key === "Home" || e.key === "End")) { e.preventDefault(); return; }
     if (unlocked) return;
-    if (e.key === " " || e.key === "PageDown" || e.key === "PageUp" || e.key === "ArrowDown" ||
-        e.key === "ArrowUp" || e.key === "Home" || e.key === "End") { e.preventDefault(); return; }
     if (/^[0-9]$/.test(e.key)) { if (entry.length < 4) entry += e.key; paint(); }
     else if (e.key === "Backspace") { entry = entry.slice(0, -1); paint(); }
     else if (e.key === "Enter") { submit(); }
@@ -819,13 +829,18 @@ const CONFIG = {
   /* ---------- ٢) فتح الهدية ---------- */
   var giftBox = document.getElementById("giftBox");
   var giftHint = document.getElementById("giftHint");
-  var opened = false;
   function openGift() {
     if (opened) return;
     opened = true;
+    /* الصندوق اتفتح: نفك القفل ونرجّع السكرول الطبيعي */
+    document.documentElement.classList.remove("locked");
+    document.body.classList.remove("locked");
+    if (giftSec) giftSec.classList.remove("gate");
+    window.scrollTo(0, 0);
     giftBox.classList.add("open");
     var au = document.getElementById("audio");
     if (au && au.paused) { var pr = au.play(); if (pr && pr.catch) pr.catch(function () {}); }
+    sync(true);   /* الأسطوانة تلف مع الهدية، وتقف أول ما الأغنية تقف */
     if (giftHint) giftHint.textContent = "كل سنة وإنتي طيب 💛";
     giftBox.querySelectorAll(".spark").forEach(function (s, i) {
       s.style.animation = "sparkUp 1.3s ease-out " + (i * 70) + "ms forwards";
@@ -882,12 +897,19 @@ const CONFIG = {
   }
   playBtn.addEventListener("click", function () {
     if (audio.paused) {
+      /* الأسطوانة تلف من أول ما تدوس على الزرار، مش مستنية حدث play من الصوت */
+      sync(true);
       var p = audio.play();
       if (p && p.catch) p.catch(function () {});
-    } else { audio.pause(); }
+    } else {
+      audio.pause();
+      sync(false);
+    }
   });
   audio.addEventListener("play", function () { sync(true); });
+  audio.addEventListener("playing", function () { sync(true); });
   audio.addEventListener("pause", function () { sync(false); });
+  audio.addEventListener("ended", function () { sync(false); });
   audio.addEventListener("timeupdate", function () {
     var d = audio.duration || 0;
     if (d) fill.style.width = (audio.currentTime / d * 100) + "%";
